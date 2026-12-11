@@ -1,11 +1,11 @@
 {
-  "updatedAt": "2026-12-10T14:41:56.025583+00:00",
+  "updatedAt": "2026-12-11T15:31:44.662487+00:00",
   "funds": [
     {
       "code": "MSC00012",
       "name": "玉山人壽環球365投資帳戶-A1",
-      "dataDate": "2026-12-09",
-      "nav": 9.46,
+      "dataDate": "2026-12-10",
+      "nav": 9.27,
       "dividendDate": "2026-12-09",
       "distribution": 0.042,
       "currency": "USD"
@@ -13,8 +13,8 @@
     {
       "code": "MFD00022",
       "name": "玉山人壽環球策略2.0投資帳戶-A1",
-      "dataDate": "2026-12-09",
-      "nav": 9.39,
+      "dataDate": "2026-12-10",
+      "nav": 9.25,
       "dividendDate": "2026-12-09",
       "distribution": 0.042,
       "currency": "USD"
@@ -22,8 +22,8 @@
     {
       "code": "MFK00012",
       "name": "玉山人壽鑫收益投資帳戶-A1",
-      "dataDate": "2026-12-09",
-      "nav": 9.28,
+      "dataDate": "2026-12-10",
+      "nav": 9.1,
       "dividendDate": "2026-12-09",
       "distribution": 0.042,
       "currency": "USD"
@@ -31,8 +31,8 @@
     {
       "code": "MDI00012",
       "name": "玉山人壽鑫穩健投資帳戶-A1",
-      "dataDate": "2026-12-09",
-      "nav": 10.25,
+      "dataDate": "2026-12-10",
+      "nav": 10.3,
       "dividendDate": "2026-12-09",
       "distribution": 0.142,
       "currency": "TWD"
@@ -40,8 +40,8 @@
     {
       "code": "MSN00110",
       "name": "玉山人壽e指穩投資帳戶-A1",
-      "dataDate": "2026-12-09",
-      "nav": 10.43,
+      "dataDate": "2026-12-10",
+      "nav": 10.37,
       "dividendDate": "2026-12-09",
       "distribution": 0.142,
       "currency": "TWD"
