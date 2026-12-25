@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateTwoStageReturn, getTwoStagePeriod } from '../src/twoStageReturn.js';
+import { calculateTwoStageReturn, evaluateTwoStageObservation, getTwoStagePeriod } from '../src/twoStageReturn.js';
 
 test('五檔全委帳戶以每單位0.042與0.142比較兩段式預估撥回', () => {
   const result = calculateTwoStageReturn({
@@ -40,4 +40,34 @@ test('基準日為每月8日遇週末順延且觀察期從前月基準日次一�
 test('基準日當天仍使用本月，隔天改顯示下個月', () => {
   assert.equal(getTwoStagePeriod(new Date(2026, 11, 8)).baseDate, '2026-12-08');
   assert.equal(getTwoStagePeriod(new Date(2026, 11, 9)).baseDate, '2027-01-08');
+});
+
+test('依觀察期間每日淨值判斷是否曾達10.5並回傳最新資料日', () => {
+  const result = evaluateTwoStageObservation({
+    observationStart: '2026-12-09',
+    observationEnd: '2027-01-08',
+    items: [
+      {
+        id: 'MSC00012',
+        name: '環球365',
+        navHistory: [
+          { date: '2026-12-23', nav: 9.46 },
+          { date: '2026-12-22', nav: 10.49 },
+          { date: '2026-12-08', nav: 10.8 }
+        ]
+      },
+      {
+        id: 'MDI00012',
+        name: '鑫穩健',
+        navHistory: [
+          { date: '2026-12-23', nav: 10.7 },
+          { date: '2026-12-10', nav: 10.51 }
+        ]
+      }
+    ]
+  });
+
+  assert.equal(result.latestDate, '2026-12-23');
+  assert.deepEqual(result.reachedIds, ['MDI00012']);
+  assert.deepEqual(result.observingIds, ['MSC00012']);
 });

@@ -51,9 +51,22 @@ def parse_nav_text(text):
     code_index = next(index for index, line in enumerate(lines) if line.startswith("投資標的代碼"))
     name = re.sub(r"\(全權委託.*$", "", lines[code_index - 1]).strip()
     table_index = lines.index("近30日淨值")
+    history = []
     for index in range(table_index + 1, len(lines) - 1):
         if re.fullmatch(r"\d{4}/\d{2}/\d{2}", lines[index]) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", lines[index + 1]):
-            return {"name": name, "dataDate": lines[index].replace("/", "-"), "nav": float(lines[index + 1])}
+            history.append({
+                "date": lines[index].replace("/", "-"),
+                "nav": float(lines[index + 1]),
+            })
+            if len(history) >= 30:
+                break
+    if history:
+        return {
+            "name": name,
+            "dataDate": history[0]["date"],
+            "nav": history[0]["nav"],
+            "navHistory": history,
+        }
     raise ValueError("找不到MoneyDJ最新淨值")
 
 

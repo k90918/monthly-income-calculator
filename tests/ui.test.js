@@ -25,4 +25,6 @@ test('報告提供全委帳戶兩段式預估撥回區塊', () => {
   assert.match(html, /id="twoStageBasicMonthly"/);
   assert.match(html, /id="twoStageBonusMonthly"/);
   assert.match(html, /全委帳戶兩段式撥回機制/);
+  assert.match(html, /基準日持有單位數才享有加碼/);
+  assert.match(html, /id="twoStageObservationStatus"/);
 });

@@ -46,6 +46,24 @@ export function calculateTwoStageReturn({ items, dividendFxRate }) {
   };
 }
 
+export function evaluateTwoStageObservation({ items, observationStart, observationEnd }) {
+  const eligible = (items || []).filter(item => TWO_STAGE_FUND_IDS.has(item.id));
+  const reachedIds = [];
+  const observingIds = [];
+  let latestDate = '';
+
+  eligible.forEach(item => {
+    const history = (item.navHistory || []).filter(row =>
+      row.date >= observationStart && row.date <= observationEnd && Number.isFinite(Number(row.nav))
+    );
+    history.forEach(row => { if (row.date > latestDate) latestDate = row.date; });
+    if (history.some(row => Number(row.nav) >= 10.5)) reachedIds.push(item.id);
+    else observingIds.push(item.id);
+  });
+
+  return { latestDate, reachedIds, observingIds };
+}
+
 function localDate(year, monthIndex, day) {
   return new Date(year, monthIndex, day, 12, 0, 0, 0);
 }

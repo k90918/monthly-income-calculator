@@ -2,7 +2,7 @@ import { calculatePortfolio, formatRocDate, formatTwd, formatCurrencyUnit, wanTo
 import { getFeeRate, getMonthlyManagementFee } from './src/feeRules.js?v=22';
 import { createInitialAllocation, equalAllocationPercents, createAllocationRowId } from './src/allocation.js?v=22';
 import { createContainedPdfLayout, createReportPageGroups } from './src/exportLayout.js?v=22';
-import { calculateTwoStageReturn, getTwoStagePeriod } from './src/twoStageReturn.js?v=23';
+import { calculateTwoStageReturn, evaluateTwoStageObservation, getTwoStagePeriod } from './src/twoStageReturn.js?v=24';
 
 const FUND_DATA_KEY = 'monthly-income-fixed-funds-v3';
 const FX_KEY = 'monthly-income-bot-fx-v2';
@@ -121,7 +121,8 @@ function allocationInputs() {
       nav: product.navUsd,
       distribution: product.distributionUsd,
       dataDate: product.dataDate,
-      dividendDate: product.dividendDate
+      dividendDate: product.dividendDate,
+      navHistory: product.navHistory || []
     };
   });
 }
@@ -142,6 +143,15 @@ function renderTwoStageReturn(items) {
   }
   const unitLabel = result.currencies.length === 1 ? result.currencies[0] : '依標的幣別';
   const period = getTwoStagePeriod(new Date());
+  const observation = evaluateTwoStageObservation({
+    items,
+    observationStart: period.observationStart,
+    observationEnd: period.observationEnd
+  });
+  const singleCurrency = result.currencies.length === 1 ? result.currencies[0] : '';
+  const basicUnit = singleCurrency ? `${singleCurrency} 0.042` : '0.042（依各標的幣別）';
+  const bonusUnit = singleCurrency ? `${singleCurrency} 0.100` : '0.100（依各標的幣別）';
+  const totalUnit = singleCurrency ? `${singleCurrency} 0.142` : '0.142（依各標的幣別）';
   section.hidden = false;
   $('twoStageBasicLabel').textContent = `未加碼｜每單位 ${unitLabel} ${result.basicPerUnit.toFixed(3)}`;
   $('twoStageBonusLabel').textContent = `基本 ${result.basicPerUnit.toFixed(3)}＋加碼 ${result.bonusPerUnit.toFixed(3)}＝每單位 ${unitLabel} ${result.totalBonusPerUnit.toFixed(3)}`;
@@ -151,7 +161,19 @@ function renderTwoStageReturn(items) {
   $('twoStageBonusMonthly').textContent = twd(result.bonusMonthlyTwd);
   $('twoStageBonusAnnual').textContent = twd(result.bonusAnnualTwd);
   $('twoStageBonusRate').textContent = `${num(result.bonusAnnualRate, 2)}%`;
-  $('twoStagePeriod').textContent = `${apiDateToRoc(period.baseDate)}基準日；加碼觀察 ${apiDateToRoc(period.observationStart)}～${apiDateToRoc(period.observationEnd)}。`;
+  $('twoStagePeriod').textContent = `${period.baseDate.slice(0, 4)}年${period.baseDate.slice(5, 7)}月基準日 ${period.baseDate}；加碼觀察 ${period.observationStart}～${period.observationEnd}。`;
+  $('twoStageRuleBasic').textContent = `第1重｜基本月撥回：基準日淨值達8，每單位${basicUnit}；低於8不撥回。`;
+  $('twoStageRuleBonus').textContent = `期間任一日淨值達10.5，且本月基準日淨值達8，加碼${bonusUnit}／單位。`;
+  $('twoStageRuleTotal').textContent = `基本＋加碼＝${totalUnit}／單位；基準日持有單位數才享有加碼。`;
+  if (!observation.latestDate) {
+    $('twoStageObservationStatus').textContent = `觀察期自 ${period.observationStart} 開始，目前尚無可用淨值資料`;
+  } else if (observation.reachedIds.length === 0) {
+    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate} 尚未查到達 10.5，仍在觀察`;
+  } else if (observation.observingIds.length === 0) {
+    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate} 所選標的均已查到達 10.5；仍需確認本月基準日淨值達 8`;
+  } else {
+    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate}，${observation.reachedIds.length}檔已達 10.5，${observation.observingIds.length}檔仍在觀察`;
+  }
 }
 
 function updateFeeControls() {
@@ -293,7 +315,8 @@ async function refreshAllFunds() {
           distributionUsd: Number(data.distribution),
           currency: data.currency || product.currency,
           dataDate: data.dataDate || product.dataDate,
-          dividendDate: data.dividendDate || product.dividendDate
+          dividendDate: data.dividendDate || product.dividendDate,
+          navHistory: data.navHistory || product.navHistory || []
         };
       } else {
         const [detail, dividend] = await Promise.all([

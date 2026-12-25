@@ -9,8 +9,8 @@
   <title>月配息試算器</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=23">
-  <link rel="stylesheet" href="two-stage.css?v=23">
+  <link rel="stylesheet" href="styles.css?v=24">
+  <link rel="stylesheet" href="two-stage.css?v=24">
 </head>
 <body>
   <main class="app-shell">
@@ -83,8 +83,11 @@
         <div class="two-stage-rule">
           <h4>全委帳戶兩段式撥回機制</h4>
           <p id="twoStagePeriod">—</p>
-          <p>第1重｜基本月撥回：基準日淨值達8，每單位0.042；低於8不撥回。</p>
-          <p>第2重｜檢視前月基準日次一營業日至本月基準日的每日淨值；期間任一日達10.5，且本月基準日淨值達8，加碼0.100／單位。</p>
+          <p id="twoStageRuleBasic">第1重｜基本月撥回：基準日淨值達8，每單位USD 0.042；低於8不撥回。</p>
+          <p>第2重｜月加碼：檢視前月基準日次一營業日至本月基準日，每一營業日淨值。</p>
+          <p id="twoStageRuleBonus">期間任一日淨值達10.5，且本月基準日淨值達8，加碼USD 0.100／單位。</p>
+          <p id="twoStageRuleTotal">基本＋加碼＝USD 0.142／單位；基準日持有單位數才享有加碼。</p>
+          <p id="twoStageObservationStatus" class="two-stage-observation-status">觀察資料更新中</p>
         </div>
       </section>
 
@@ -112,6 +115,6 @@
 
   <script src="vendor/html2canvas.min.js"></script>
   <script src="vendor/jspdf.umd.min.js"></script>
-  <script type="module" src="app.js?v=23"></script>
+  <script type="module" src="app.js?v=24"></script>
 </body>
 </html>
