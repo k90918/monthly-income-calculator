@@ -2,7 +2,7 @@ import { calculatePortfolio, formatRocDate, formatTwd, formatCurrencyUnit, wanTo
 import { getFeeRate, getMonthlyManagementFee } from './src/feeRules.js?v=22';
 import { createInitialAllocation, equalAllocationPercents, createAllocationRowId } from './src/allocation.js?v=22';
 import { createContainedPdfLayout, createReportPageGroups } from './src/exportLayout.js?v=22';
-import { calculateTwoStageReturn, evaluateTwoStageObservation, getTwoStagePeriod } from './src/twoStageReturn.js?v=24';
+import { calculateTwoStageReturn, evaluateTwoStageObservation, getTwoStagePeriod, resolveTwoStageDistribution } from './src/twoStageReturn.js?v=25';
 
 const FUND_DATA_KEY = 'monthly-income-fixed-funds-v3';
 const FX_KEY = 'monthly-income-bot-fx-v2';
@@ -111,18 +111,23 @@ function removeAllocation(rowId) {
 }
 
 function allocationInputs() {
+  const period = getTwoStagePeriod(new Date());
   return allocations.map(allocation => {
     const product = products.find(item => item.id === allocation.productId);
+    const twoStage = resolveTwoStageDistribution({ id: product.id, navHistory: product.navHistory || [], period });
     return {
       id: product.id,
       name: product.name,
       currency: product.currency,
       percent: allocation.percent,
       nav: product.navUsd,
-      distribution: product.distributionUsd,
+      distribution: twoStage?.distribution ?? product.distributionUsd,
       dataDate: product.dataDate,
       dividendDate: product.dividendDate,
-      navHistory: product.navHistory || []
+      navHistory: product.navHistory || [],
+      twoStageMode: twoStage?.mode || null,
+      twoStageThresholdReached: twoStage?.thresholdReached || false,
+      twoStageBonusCompleted: twoStage?.bonusCompleted || false
     };
   });
 }
@@ -152,6 +157,9 @@ function renderTwoStageReturn(items) {
   const basicUnit = singleCurrency ? `${singleCurrency} 0.042` : '0.042（依各標的幣別）';
   const bonusUnit = singleCurrency ? `${singleCurrency} 0.100` : '0.100（依各標的幣別）';
   const totalUnit = singleCurrency ? `${singleCurrency} 0.142` : '0.142（依各標的幣別）';
+  const eligibleItems = items.filter(item => item.twoStageMode);
+  const bonusItems = eligibleItems.filter(item => item.twoStageBonusCompleted);
+  const noDistributionItems = eligibleItems.filter(item => item.twoStageMode === 'none');
   section.hidden = false;
   $('twoStageBasicLabel').textContent = `未加碼｜每單位 ${unitLabel} ${result.basicPerUnit.toFixed(3)}`;
   $('twoStageBonusLabel').textContent = `基本 ${result.basicPerUnit.toFixed(3)}＋加碼 ${result.bonusPerUnit.toFixed(3)}＝每單位 ${unitLabel} ${result.totalBonusPerUnit.toFixed(3)}`;
@@ -165,14 +173,20 @@ function renderTwoStageReturn(items) {
   $('twoStageRuleBasic').textContent = `第1重｜基本月撥回：基準日淨值達8，每單位${basicUnit}；低於8不撥回。`;
   $('twoStageRuleBonus').textContent = `期間任一日淨值達10.5，且本月基準日淨值達8，加碼${bonusUnit}／單位。`;
   $('twoStageRuleTotal').textContent = `基本＋加碼＝${totalUnit}／單位；基準日持有單位數才享有加碼。`;
-  if (!observation.latestDate) {
+  if (bonusItems.length === eligibleItems.length && eligibleItems.length > 0) {
+    $('twoStageObservationStatus').textContent = `已完成加碼條件，本次月撥回與年化率採每單位 ${totalUnit} 推估`;
+  } else if (bonusItems.length > 0) {
+    $('twoStageObservationStatus').textContent = `${bonusItems.length}檔已完成加碼條件，其餘標的仍以未加碼狀況推估`;
+  } else if (noDistributionItems.length === eligibleItems.length && eligibleItems.length > 0) {
+    $('twoStageObservationStatus').textContent = '基準日淨值低於8，本期不撥回';
+  } else if (!observation.latestDate) {
     $('twoStageObservationStatus').textContent = `觀察期自 ${period.observationStart} 開始，目前尚無可用淨值資料`;
   } else if (observation.reachedIds.length === 0) {
-    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate} 尚未查到達 10.5，仍在觀察`;
+    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate} 尚未查到達 10.5，目前以未加碼狀況推估`;
   } else if (observation.observingIds.length === 0) {
-    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate} 所選標的均已查到達 10.5；仍需確認本月基準日淨值達 8`;
+    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate} 已查到達 10.5；待基準日淨值達 8 才完成加碼，目前仍以未加碼狀況推估`;
   } else {
-    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate}，${observation.reachedIds.length}檔已達 10.5，${observation.observingIds.length}檔仍在觀察`;
+    $('twoStageObservationStatus').textContent = `截至 ${observation.latestDate}，${observation.reachedIds.length}檔曾達 10.5，${observation.observingIds.length}檔仍在觀察；未完成者以未加碼狀況推估`;
   }
 }
 

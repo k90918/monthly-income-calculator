@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateTwoStageReturn, evaluateTwoStageObservation, getTwoStagePeriod } from '../src/twoStageReturn.js';
+import { calculateTwoStageReturn, evaluateTwoStageObservation, getTwoStagePeriod, resolveTwoStageDistribution } from '../src/twoStageReturn.js';
 
 test('五檔全委帳戶以每單位0.042與0.142比較兩段式預估撥回', () => {
   const result = calculateTwoStageReturn({
@@ -70,4 +70,47 @@ test('依觀察期間每日淨值判斷是否曾達10.5並回傳最新資料日'
   assert.equal(result.latestDate, '2026-12-23');
   assert.deepEqual(result.reachedIds, ['MDI00012']);
   assert.deepEqual(result.observingIds, ['MSC00012']);
+});
+
+test('基準日前即使曾達10.5仍以未加碼0.042推估', () => {
+  const result = resolveTwoStageDistribution({
+    id: 'MSC00012',
+    period: { observationStart: '2026-12-09', observationEnd: '2027-01-08', baseDate: '2027-01-08' },
+    navHistory: [
+      { date: '2026-12-23', nav: 10.6 },
+      { date: '2026-12-22', nav: 10.4 }
+    ]
+  });
+  assert.equal(result.mode, 'basic');
+  assert.equal(result.distribution, 0.042);
+  assert.equal(result.thresholdReached, true);
+  assert.equal(result.bonusCompleted, false);
+});
+
+test('觀察期曾達10.5且基準日淨值達8才改用加碼0.142', () => {
+  const result = resolveTwoStageDistribution({
+    id: 'MFD00022',
+    period: { observationStart: '2026-12-09', observationEnd: '2027-01-08', baseDate: '2027-01-08' },
+    navHistory: [
+      { date: '2027-01-08', nav: 9.2 },
+      { date: '2026-12-23', nav: 10.5 }
+    ]
+  });
+  assert.equal(result.mode, 'bonus');
+  assert.equal(result.distribution, 0.142);
+  assert.equal(result.bonusCompleted, true);
+});
+
+test('基準日淨值低於8時不撥回', () => {
+  const result = resolveTwoStageDistribution({
+    id: 'MFK00012',
+    period: { observationStart: '2026-12-09', observationEnd: '2027-01-08', baseDate: '2027-01-08' },
+    navHistory: [
+      { date: '2027-01-08', nav: 7.99 },
+      { date: '2026-12-23', nav: 10.8 }
+    ]
+  });
+  assert.equal(result.mode, 'none');
+  assert.equal(result.distribution, 0);
+  assert.equal(result.bonusCompleted, false);
 });

@@ -46,6 +46,33 @@ export function calculateTwoStageReturn({ items, dividendFxRate }) {
   };
 }
 
+export function resolveTwoStageDistribution({ id, navHistory = [], period }) {
+  if (!TWO_STAGE_FUND_IDS.has(id)) return null;
+  const history = navHistory.filter(row =>
+    row.date >= period.observationStart && row.date <= period.observationEnd && Number.isFinite(Number(row.nav))
+  );
+  const thresholdReached = history.some(row => Number(row.nav) >= 10.5);
+  const baseRow = history.find(row => row.date === period.baseDate);
+
+  if (!baseRow) {
+    return { mode: 'basic', distribution: TWO_STAGE_BASIC_PER_UNIT, thresholdReached, bonusCompleted: false, baseNav: null };
+  }
+  const baseNav = Number(baseRow.nav);
+  if (baseNav < 8) {
+    return { mode: 'none', distribution: 0, thresholdReached, bonusCompleted: false, baseNav };
+  }
+  if (thresholdReached) {
+    return {
+      mode: 'bonus',
+      distribution: round(TWO_STAGE_BASIC_PER_UNIT + TWO_STAGE_BONUS_PER_UNIT),
+      thresholdReached,
+      bonusCompleted: true,
+      baseNav
+    };
+  }
+  return { mode: 'basic', distribution: TWO_STAGE_BASIC_PER_UNIT, thresholdReached, bonusCompleted: false, baseNav };
+}
+
 export function evaluateTwoStageObservation({ items, observationStart, observationEnd }) {
   const eligible = (items || []).filter(item => TWO_STAGE_FUND_IDS.has(item.id));
   const reachedIds = [];
