@@ -28,3 +28,10 @@ test('報告提供全委帳戶兩段式預估撥回區塊', () => {
   assert.match(html, /基準日持有單位數才享有加碼/);
   assert.match(html, /id="twoStageObservationStatus"/);
 });
+
+test('每次試算前重新取得全委帳戶每日淨值', () => {
+  const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
+  assert.match(app, /async function refreshTwoStageProducts/);
+  assert.match(app, /await refreshTwoStageProducts\(\)/);
+  assert.match(app, /moneydj\.json\?ts=\$\{Date\.now\(\)\}/);
+});

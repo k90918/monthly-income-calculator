@@ -220,7 +220,44 @@ function updateFeeRate() {
   }
 }
 
-function calculateAndRender() {
+let calculationSequence = 0;
+
+async function refreshTwoStageProducts() {
+  try {
+    const response = await fetch(`./data/moneydj.json?ts=${Date.now()}`, { cache: 'no-store' });
+    if (!response.ok) return false;
+    const payload = await response.json();
+    const latestByCode = new Map((payload.funds || []).map(fund => [fund.code, fund]));
+    products = products.map(product => {
+      if (product.source !== 'moneydj') return product;
+      const data = latestByCode.get(product.fundId);
+      if (!data) return product;
+      return {
+        ...product,
+        name: data.name || product.name,
+        navUsd: Number(data.nav),
+        distributionUsd: Number(data.distribution),
+        currency: data.currency || product.currency,
+        dataDate: data.dataDate || product.dataDate,
+        dividendDate: data.dividendDate || product.dividendDate,
+        navHistory: data.navHistory || product.navHistory || []
+      };
+    });
+    saveProducts();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function calculateAndRender() {
+  const sequence = ++calculationSequence;
+  await refreshTwoStageProducts();
+  if (sequence !== calculationSequence) return;
+  calculateAndRenderNow();
+}
+
+function calculateAndRenderNow() {
   const totalPercent = allocations.reduce((sum, item) => sum + Number(item.percent || 0), 0);
   $('allocationStatus').textContent = `配置合計 ${num(totalPercent, 2)}%`;
   $('allocationStatus').classList.toggle('invalid', Math.abs(totalPercent - 100) > 0.001);
@@ -353,7 +390,7 @@ async function refreshAllFunds() {
   }));
   saveProducts();
   renderAllocationRows();
-  calculateAndRender();
+  calculateAndRenderNow();
   $('fundStatus').textContent = successCount === products.length
     ? `${products.length}檔基金均已更新；最新淨值日介於 ${apiDateToRoc(products.reduce((latest, p) => p.dataDate > latest ? p.dataDate : latest, ''))} 前後。`
     : `已更新 ${successCount}檔，其餘沿用已儲存資料。`;
