@@ -1,3 +1,4 @@
+import { autoRefresh, acceptQuote, iso } from './src/auto.js?v=27';
 import { calculatePortfolio, formatRocDate, formatTwd, formatCurrencyUnit, wanToTwd } from './src/calculator.js?v=22';
 import { getFeeRate, getMonthlyManagementFee } from './src/feeRules.js?v=22';
 import { createInitialAllocation, equalAllocationPercents, createAllocationRowId } from './src/allocation.js?v=22';
@@ -222,32 +223,28 @@ function updateFeeRate() {
 
 let calculationSequence = 0;
 
+let pendingQuotes;
 async function refreshTwoStageProducts() {
+  if (pendingQuotes) return pendingQuotes;
+  pendingQuotes = loadAccounts().finally(()=>{pendingQuotes=null});
+  return pendingQuotes;
+}
+async function loadAccounts() {
+  let count=0;
   try {
-    const response = await fetch(`./data/moneydj.json?ts=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) return false;
-    const payload = await response.json();
-    const latestByCode = new Map((payload.funds || []).map(fund => [fund.code, fund]));
-    products = products.map(product => {
-      if (product.source !== 'moneydj') return product;
-      const data = latestByCode.get(product.fundId);
-      if (!data) return product;
-      return {
-        ...product,
-        name: data.name || product.name,
-        navUsd: Number(data.nav),
-        distributionUsd: Number(data.distribution),
-        currency: data.currency || product.currency,
-        dataDate: data.dataDate || product.dataDate,
-        dividendDate: data.dividendDate || product.dividendDate,
-        navHistory: data.navHistory || product.navHistory || []
-      };
-    });
+    const response = await fetch(`./data/moneydj.json?ts=${Date.now()}`, { cache:'no-store', signal:AbortSignal.timeout(8000) });
+    if (!response.ok) return 0;
+    const {funds}=await response.json();
+    for(const data of funds){
+      const product=products.find(x=>x.source==='moneydj' && x.fundId===data.code);
+      if(!product || !Array.isArray(data.navHistory) || !data.navHistory.some(row=>row.date===data.dataDate && row.nav===data.nav)) continue;
+      const next={name:data.name||product.name,navUsd:data.nav,distributionUsd:data.distribution,
+        currency:data.currency,dataDate:data.dataDate,dividendDate:data.dividendDate,navHistory:data.navHistory};
+      if(acceptQuote(product,next)){Object.assign(product,next);count++}
+    }
     saveProducts();
-    return true;
-  } catch {
-    return false;
-  }
+  } catch { /* 保留上次成功資料 */ }
+  return count;
 }
 
 async function calculateAndRender() {
@@ -333,7 +330,7 @@ function calculateAndRenderNow() {
 async function postFundRich(path, fundId) {
   const response = await fetch(`${FUNDRICH_API}/${path}`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ data: { fundId } }), cache: 'no-store'
+    signal:AbortSignal.timeout(10000), body: JSON.stringify({ data: { fundId } }), cache: 'no-store'
   });
   if (!response.ok) throw new Error('基金資料服務無回應');
   const json = await response.json();
@@ -342,59 +339,35 @@ async function postFundRich(path, fundId) {
 }
 
 async function refreshAllFunds() {
-  const button = $('refreshFundsBtn');
-  button.disabled = true;
-  $('fundStatus').textContent = `正在更新${products.length}檔基金的淨值與最近配息…`;
-  let successCount = 0;
-  let moneyDjByCode = new Map();
+  const button=$('refreshFundsBtn');
+  if(button.disabled) return;
+  button.disabled=true;
+  $('fundStatus').textContent='正在更新淨值與配息…';
   try {
-    const response = await fetch(`./data/moneydj.json?ts=${Date.now()}`, { cache: 'no-store' });
-    if (response.ok) {
-      const payload = await response.json();
-      moneyDjByCode = new Map((payload.funds || []).map(fund => [fund.code, fund]));
-    }
-  } catch { /* 離線時沿用快取或已儲存資料 */ }
-  await Promise.all(products.map(async (product, index) => {
-    try {
-      if (product.source === 'moneydj') {
-        const data = moneyDjByCode.get(product.fundId);
-        if (!data) throw new Error('MoneyDJ基金資料服務無回應');
-        products[index] = {
-          ...product,
-          name: data.name || product.name,
-          navUsd: Number(data.nav),
-          distributionUsd: Number(data.distribution),
-          currency: data.currency || product.currency,
-          dataDate: data.dataDate || product.dataDate,
-          dividendDate: data.dividendDate || product.dividendDate,
-          navHistory: data.navHistory || product.navHistory || []
-        };
-      } else {
-        const [detail, dividend] = await Promise.all([
-          postFundRich('GetFundDetail', product.fundId),
-          postFundRich('GetFundDividendInfo', product.fundId)
-        ]);
-        const distribution = Number.parseFloat(dividend?.lastTime?.list?.[0]?.perUnitPrice?.text || '');
-        products[index] = {
-          ...product,
-          name: detail.cName || product.name,
-          navUsd: Number(detail.newPrice),
-          distributionUsd: Number.isFinite(distribution) ? distribution : product.distributionUsd,
-          currency: detail.newPriceCurrency || product.currency,
-          dataDate: detail.newPriceDate || product.dataDate,
-          dividendDate: dividend?.lastTime?.list?.[0]?.exDividendDate?.text || product.dividendDate
-        };
-      }
-      successCount += 1;
-    } catch { /* 沿用已儲存資料 */ }
-  }));
-  saveProducts();
-  renderAllocationRows();
-  calculateAndRenderNow();
-  $('fundStatus').textContent = successCount === products.length
-    ? `${products.length}檔基金均已更新；最新淨值日介於 ${apiDateToRoc(products.reduce((latest, p) => p.dataDate > latest ? p.dataDate : latest, ''))} 前後。`
-    : `已更新 ${successCount}檔，其餘沿用已儲存資料。`;
-  button.disabled = false;
+    const counts=await Promise.all([refreshTwoStageProducts(), ...products.filter(p=>p.source!=='moneydj').map(async product=>{
+      try {
+        const [detail, dividend]=await Promise.all(['GetFundDetail','GetFundDividendInfo'].map(path=>postFundRich(path,product.fundId)));
+        const row=dividend.lastTime.list[0];
+        const next={name:detail.cName||product.name, currency:detail.newPriceCurrency,
+          navUsd:Number(detail.newPrice),dataDate:detail.newPriceDate,dividendDate:row.exDividendDate.text,
+          distributionUsd:Number.parseFloat(row.perUnitPrice.text)};
+        if(!acceptQuote(product,next)) return 0;
+        Object.assign(product,next);
+        return 1;
+      }catch{return 0}
+    })]);
+    const count=counts.reduce((n,x)=>n+x,0);
+    try{saveProducts()}catch{}
+    document.querySelectorAll('.allocation-product').forEach(select=>{
+      const product=products.find(p=>p.id===select.value);
+      for(const option of select.options)option.textContent=products.find(p=>p.id===option.value).name;
+      select.nextElementSibling.textContent=`${product.currency}｜淨值日 ${apiDateToRoc(product.dataDate)}｜配息除息日 ${apiDateToRoc(product.dividendDate)}`;
+    });
+    calculateAndRenderNow();
+    const dates=[...new Set(products.map(p=>iso(p.dataDate)))].sort();
+    const range=apiDateToRoc(dates[0])+(dates.length>1?'～'+apiDateToRoc(dates.at(-1)):'');
+    $('fundStatus').textContent=(count?`已核對 ${count}／${products.length} 檔`:'未能連線')+(count<products.length?'，未更新者沿用已存資料':'')+`｜淨值日 ${range}`;
+  } finally {button.disabled=false}
 }
 
 async function refreshFx() {
@@ -569,7 +542,7 @@ $('allocationRows').addEventListener('click', event => {
   const button = event.target.closest('.remove-allocation');
   if (button) removeAllocation(button.closest('.allocation-row').dataset.rowId);
 });
-$('openAllocationBtn').addEventListener('click', () => $('allocationDialog').showModal());
+$('openAllocationBtn').addEventListener('click', () => { $('allocationDialog').showModal(); refreshAllFunds(); });
 $('addAllocationBtn').addEventListener('click', addAllocation);
 $('refreshFundsBtn').addEventListener('click', refreshAllFunds);
 $('refreshFxBtn').addEventListener('click', refreshFx);
@@ -597,5 +570,6 @@ $('printBtn').addEventListener('click', exportPdf);
 renderAllocationRows();
 updateFeeControls();
 refreshFx();
+autoRefresh(document,window,refreshAllFunds);
 refreshAllFunds();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');

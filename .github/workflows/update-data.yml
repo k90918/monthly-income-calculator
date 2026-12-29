@@ -2,7 +2,7 @@ name: 更新基金資料
 
 on:
   schedule:
-    - cron: '30 0 * * 1-5'
+    - cron: '17 0,4,8,12 * * *'
   workflow_dispatch:
 
 permissions:
